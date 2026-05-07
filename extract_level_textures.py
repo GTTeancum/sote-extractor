@@ -43,8 +43,9 @@ from __future__ import annotations
 import pefile, struct, zlib
 from pathlib import Path
 
-EXE = Path(r'C:\Games\Star Wars Shadows of the Empire\Sdata\Shadows.exe')
-OUT_DIR = Path(r'C:\Games\Star Wars Shadows of the Empire\_extract\dump\decoded\level_textures')
+GAME = Path(r'C:\Games\Star Wars Shadows of the Empire')
+EXE = GAME / 'Sdata' / 'Shadows.exe'
+OUT_DIR = GAME / '_extract' / 'dump' / 'decoded' / 'level_textures'
 TABLE_VA = 0x4ccc38   # texture_id lookup table
 
 
@@ -156,12 +157,19 @@ def decode_rgba8_opaque(data, pix_off, w, h):
 
 
 def extract_all() -> None:
-    pe = pefile.PE(str(EXE), fast_load=True)
+    # Re-derive paths from GAME at call time so GUI monkey-patching of GAME
+    # (or EXE/OUT_DIR directly) works regardless of import order.
+    exe_path = EXE if EXE.is_absolute() and EXE.exists() else (GAME / 'Sdata' / 'Shadows.exe')
+    out_dir = OUT_DIR if OUT_DIR.is_absolute() else (GAME / '_extract' / 'dump' / 'decoded' / 'level_textures')
+    if not exe_path.exists():
+        raise FileNotFoundError(f'Shadows.exe not found at {exe_path}')
+
+    pe = pefile.PE(str(exe_path), fast_load=True)
     data = bytes(pe.get_memory_mapped_image())
     ib = pe.OPTIONAL_HEADER.ImageBase
     tbl_off = TABLE_VA - ib
 
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    out_dir.mkdir(parents=True, exist_ok=True)
 
     n_total = 0
     n_decoded = 0
@@ -256,7 +264,7 @@ def extract_all() -> None:
                     fmt = f'rgba5551mc'
 
         if rgba and fmt:
-            out = OUT_DIR / f'tex{tex_id:04d}_{w}x{h}_{fmt}.png'
+            out = out_dir / f'tex{tex_id:04d}_{w}x{h}_{fmt}.png'
             write_png(out, w, h, rgba)
             n_decoded += 1
             formats[fmt] = formats.get(fmt, 0) + 1
@@ -268,7 +276,7 @@ def extract_all() -> None:
     print(f'total descriptors: {n_total}')
     print(f'decoded: {n_decoded}')
     print(f'skipped (other formats): {n_skipped}')
-    print(f'output: {OUT_DIR}')
+    print(f'output: {out_dir}')
     print(f'\nformat distribution:')
     for k, v in sorted(formats.items(), key=lambda x: -x[1]):
         print(f'  {k}: {v}')

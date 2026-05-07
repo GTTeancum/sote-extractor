@@ -117,9 +117,9 @@ class Worker(threading.Thread):
         self.log('\n=== Step 1/3: decode level textures ===')
         try:
             import extract_level_textures as elt
-            # Patch its module-level paths to honor the chosen game dir
+            # Patch every module-level path so they all honor the chosen folder
             elt.GAME = self.game_dir
-            elt.REL = self.game_dir / '_extract' / 'dump' / 'relocated'
+            elt.EXE = self.game_dir / 'Sdata' / 'Shadows.exe'
             elt.OUT_DIR = self.game_dir / '_extract' / 'dump' / 'decoded' / 'level_textures'
             elt.OUT_DIR.mkdir(parents=True, exist_ok=True)
             elt.extract_all()
@@ -170,9 +170,17 @@ class Worker(threading.Thread):
     def _run_batch_chars(self):
         import struct, json
         import extract_chars_v2 as ecv2
+        import extract_level_positioned as elp
         from extract_chars_v2 import (_load_scene_tables, _walk_to_flat,
                                        get_chunk_material, decode_chunk_unified,
                                        emit_glb)
+        # find_png_for_tex_id lives in extract_level_positioned and uses its
+        # own module-level PNG_DIR — patch it here too even if the level step
+        # was skipped, since char export still needs PNG lookup.
+        elp.GAME = self.game_dir
+        elp.REL = self.game_dir / '_extract' / 'dump' / 'relocated'
+        elp.PNG_DIR = self.game_dir / '_extract' / 'dump' / 'decoded' / 'level_textures'
+        elp.OUT = self.game_dir / '_extract' / 'dump' / 'decoded'
         ecv2.GAME = self.game_dir
         ecv2.REL = self.game_dir / '_extract' / 'dump' / 'relocated'
         ecv2.OUT = self.game_dir / '_extract' / 'dump' / 'decoded'
