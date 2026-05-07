@@ -84,16 +84,37 @@ class Worker(threading.Thread):
 
     def _run(self):
         self.log(f'Game folder: {self.game_dir}')
+        sdata = self.game_dir / 'Sdata'
+        if not (sdata / 'Shadows.exe').exists():
+            self.log(f'ERROR: Sdata\\Shadows.exe not found under {self.game_dir}')
+            self.done(False, 'wrong game folder'); return
+
         rel = self.game_dir / '_extract' / 'dump' / 'relocated'
-        if not rel.exists():
-            self.log(f'ERROR: relocated images not found at {rel}')
-            self.done(False, 'missing relocated images')
-            return
+        self._ensure_tools_on_path()
+
+        # Step 0 — relocate DATA##.DLL → DATA##.img + .json (always; idempotent)
+        self.status('Relocating DATA archives...')
+        self.log('\n=== Step 0/3: relocate DATA##.DLL into flat images ===')
+        try:
+            import build_relocated_image as bri
+            bri.GAME = self.game_dir
+            bri.SDATA = sdata
+            bri.OUT = rel
+            bri.NOTES = self.game_dir / '_extract' / 'notes' / 'phase1_relocated.md'
+            bri.OUT.mkdir(parents=True, exist_ok=True)
+            bri.NOTES.parent.mkdir(parents=True, exist_ok=True)
+            bri.main()
+        except Exception:
+            self.log('ERROR in relocate step:\n' + traceback.format_exc())
+            self.done(False, 'relocate step failed'); return
+        if self.stop_flag.is_set(): self.done(False, 'cancelled'); return
+        if not list(rel.glob('DATA*.img')):
+            self.log(f'ERROR: no .img files produced in {rel}')
+            self.done(False, 'no DATA archives found'); return
 
         # Step 1 — textures (always; both pipelines depend on them)
         self.status('Decoding level textures...')
         self.log('\n=== Step 1/3: decode level textures ===')
-        self._ensure_tools_on_path()
         try:
             import extract_level_textures as elt
             # Patch its module-level paths to honor the chosen game dir

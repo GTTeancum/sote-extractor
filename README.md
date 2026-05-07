@@ -21,12 +21,22 @@ Run `SoteExtractor.exe` (Windows). Pick your game folder, tick **Levels** and/or
 
 The game folder is the directory containing `Sdata\Shadows.exe` (e.g. the GOG install path). Output GLBs land in `<game>\_extract\dump\decoded\`.
 
-Prerequisite: the relocated `DATA##.img` + `DATA##.json` files must already exist under `<game>\_extract\dump\relocated\` (produced by the prior pipeline stage that splits the game's `DATA##.DLL` archives).
+The extractor runs all required steps automatically:
+
+1. **Relocate** — splits the PE-format `Sdata\DATA##.DLL` archives into flat `_extract\dump\relocated\DATA##.img` + `.json` images (re-applies the loader's reloc fixups at the link-time base `0x10000000`)
+2. **Decode textures** — writes per-format PNGs to `_extract\dump\decoded\level_textures\`
+3. **(Optional) Extract levels** — one positioned `.glb` per DATA file
+4. **(Optional) Extract characters / props** — posed + rest variants per character group
+
+You don't need to do any prep — point the GUI at the game install folder and click Run.
 
 ### Command line
 
 ```bash
-# Decode level textures (always run first)
+# Step 0 — relocate DATA##.DLL into flat images (idempotent)
+python build_relocated_image.py
+
+# Decode level textures
 python extract_level_textures.py
 
 # Extract one level
@@ -56,6 +66,7 @@ The extractor mirrors the engine's actual rendering decisions, derived from disa
 | File | Purpose |
 |---|---|
 | `sote_extractor_gui.py` | Tkinter GUI front-end (used as the .exe entry point) |
+| `build_relocated_image.py` | Phase 0: turn `DATA##.DLL` into flat in-memory images at base `0x10000000` |
 | `extract_level_textures.py` | Texture descriptor parser + per-format decoders |
 | `extract_level_positioned.py` | Level scene-graph walker with world-space transforms |
 | `extract_chars_v2.py` | Character / prop extractor (single seg5 root → posed + rest GLBs) |
@@ -64,11 +75,12 @@ The extractor mirrors the engine's actual rendering decisions, derived from disa
 
 ## Building the .exe
 
-Requires Python 3.12 + PyInstaller. From the repo root:
+Requires Python 3.12 + PyInstaller + pefile. From the repo root:
 
 ```bash
-pip install pyinstaller
+pip install pyinstaller pefile
 python -m PyInstaller --onefile --windowed --name SoteExtractor \
+  --hidden-import=build_relocated_image \
   --hidden-import=extract_level_textures \
   --hidden-import=extract_level_positioned \
   --hidden-import=extract_chars_v2 \
